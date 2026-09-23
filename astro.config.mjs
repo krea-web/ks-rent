@@ -112,7 +112,24 @@ export default defineConfig({
       // removeRedundantAttributes... (non toccano il DOM che React confronta).
       HTML: {
         "html-minifier-terser": {
-          removeComments: false,
+          // removeComments resta attivo (i commenti di sviluppo non vanno
+          // spediti a ogni visitatore), ma la allow-list preserva i commenti
+          // che React SSR usa come marcatori: `<!-- -->` fra due nodi di testo
+          // adiacenti (regex /^\s*$/) e `<!--$-->` / `<!--$!-->` / `<!--/$-->`
+          // dei confini Suspense (gia' coperti dai default, qui ripetuti perche'
+          // passare l'array lo sostituisce invece di estenderlo).
+          removeComments: true,
+          ignoreCustomComments: [
+            /^\s*$/,
+            /^\s*#/,
+            /.*\$.*/,
+            /^\s*\[/,
+            /^\s*\]/,
+            /^\s*!/,
+            /^\s*\//,
+            /^\s*astro:.*/,
+            /^\s*astro:end/,
+          ],
           collapseWhitespace: true,
           conservativeCollapse: true,
           minifyCSS: false,
