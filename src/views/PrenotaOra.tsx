@@ -942,8 +942,27 @@ const PrenotaOra = ({ lang = "it" }: Props) => {
     return t.request.whatsappCta;
   };
 
+  // Gruppo mostrato in quel momento dal carosello dello step 1 (stesso indice
+  // della vista). Serve alla barra mobile per agire sul veicolo in vista.
+  const carouselGroup =
+    filteredGrouped.length > 0
+      ? filteredGrouped[Math.min(carouselIndex, filteredGrouped.length - 1)]
+      : undefined;
+
+  // La barra mobile e' disabilitata quando l'azione non e' possibile, invece di
+  // restare cliccabile e non fare nulla. Allo step 1 il bottone era inerte per
+  // il 100% degli utenti mobile: nessun ramo lo gestiva (dead click misurati).
+  const mobileActionDisabled =
+    currentStep === 1
+      ? !carouselGroup || !carouselGroup.isAvailable
+      : currentStep === 2
+        ? !startDate || !endDate
+        : !selectedVehicle || !startDate || !endDate;
+
   const handleMobileAction = () => {
-    if (currentStep === 2 && startDate && endDate) {
+    if (currentStep === 1) {
+      if (carouselGroup?.isAvailable) handleVehicleSelect(carouselGroup);
+    } else if (currentStep === 2 && startDate && endDate) {
       handleDatesConfirm();
     } else if (currentStep === 3) {
       handleSendWhatsApp();
@@ -1019,6 +1038,13 @@ const PrenotaOra = ({ lang = "it" }: Props) => {
                   <button
                     type="button"
                     onClick={() => isDone && goToStep(stepNum)}
+                    // Gli step non ancora raggiunti non sono cliccabili: senza
+                    // disabled restavano <button> abilitati e focalizzabili che
+                    // non facevano nulla (dead click + screen reader li
+                    // annunciava come disponibili).
+                    disabled={!isDone}
+                    aria-disabled={!isDone}
+                    aria-current={isActive ? "step" : undefined}
                     className={cn(
                       "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all",
                       isActive
@@ -1585,6 +1611,7 @@ const PrenotaOra = ({ lang = "it" }: Props) => {
                 <Button
                   type="button"
                   onClick={handleMobileAction}
+                  disabled={mobileActionDisabled}
                   className="h-11 px-6 bg-gold text-white hover:bg-yellow-500 font-bold uppercase tracking-wider rounded-full transition-all duration-300 text-xs shrink-0 shadow-[0_0_20px_hsl(var(--gold)/0.3)]"
                 >
                   <span className="flex items-center gap-2">
