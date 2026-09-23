@@ -110,6 +110,30 @@ const customJsonLdList: Record<string, any>[] = jsonLd
     ? jsonLd
     : [jsonLd]
   : [];
+
+// --- Sentry: URL del loader derivato dalla REGIONE del DSN -------------------
+// Il DSN ha forma https://<publicKey>@o<org>.ingest.<regione>.sentry.io/<id>.
+// Ogni regione serve il loader da un CDN diverso: EU -> js-de.sentry-cdn.com,
+// US (o DSN senza token di regione) -> js.sentry-cdn.com. Chiedere la chiave al
+// CDN sbagliato NON da' 404: risponde 200 con uno stub di ~567 byte in cui ogni
+// funzione e' un console.warn vuoto, quindi Sentry sembra installato e non
+// arriva mai un evento. Derivarlo dal DSN evita di doverlo riscrivere a mano se
+// la regione cambia. Coerente con la CSP, che autorizza *.ingest.de.sentry.io.
+const SENTRY_DSN = import.meta.env.PUBLIC_SENTRY_DSN as string | undefined;
+let sentryLoaderSrc: string | null = null;
+if (SENTRY_DSN) {
+  try {
+    const dsn = new URL(SENTRY_DSN);
+    const publicKey = dsn.username;
+    // "o123.ingest.de.sentry.io" -> "de" ; "o123.ingest.sentry.io" -> nessuna
+    const region = dsn.hostname.match(/\.ingest\.([a-z]{2})\.sentry\.io$/i)?.[1]?.toLowerCase();
+    const cdn = region && region !== "us" ? `js-${region}.sentry-cdn.com` : "js.sentry-cdn.com";
+    if (publicKey) sentryLoaderSrc = `https://${cdn}/${publicKey}.min.js`;
+  } catch {
+    // DSN malformato: meglio non caricare nulla che caricare uno stub muto.
+    sentryLoaderSrc = null;
+  }
+}
 ---
 <!doctype html>
 <html lang={htmlLang}>
@@ -271,13 +295,33 @@ const customJsonLdList: Record<string, any>[] = jsonLd
     </script>
 
     <!-- Sentry (round 10 Kreare): loader ufficiale, si attiva solo con la env.
-         Monitoraggio errori = sicurezza/legittimo interesse, non profilazione. -->
-    {import.meta.env.PUBLIC_SENTRY_DSN && (
-      <script
-        is:inline
-        crossorigin="anonymous"
-        src={`https://js.sentry-cdn.com/${import.meta.env.PUBLIC_SENTRY_DSN.split('//')[1].split('@')[0]}.min.js`}
-      ></script>
+         Caricato SOLO con consenso analytics, stesso meccanismo di PostHog
+         (ksr-cookie-consent-v1 + evento ksr-consent): niente script di terze
+         parti prima della scelta dell'utente. -->
+    {sentryLoaderSrc && (
+      <script is:inline define:vars={{ SENTRY_SRC: sentryLoaderSrc }}>
+        (function () {
+          var loaded = false;
+          function loadSentry() {
+            if (loaded) return;
+            loaded = true;
+            var s = document.createElement("script");
+            s.src = SENTRY_SRC;
+            s.crossOrigin = "anonymous";
+            s.async = true;
+            document.head.appendChild(s);
+          }
+          var ok = false;
+          try {
+            var raw = localStorage.getItem("ksr-cookie-consent-v1");
+            if (raw) ok = !!JSON.parse(raw).analytics;
+          } catch (e) {}
+          if (ok) loadSentry();
+          window.addEventListener("ksr-consent", function (ev) {
+            if (ev.detail && ev.detail.analytics) loadSentry();
+          });
+        })();
+      </script>
     )}
 
     <!-- PostHog EU (round 10 Kreare): STESSO consenso del banner (ksr-cookie-consent-v1
