@@ -88,7 +88,42 @@ export default defineConfig({
       },
     }),
     compress({
-      HTML: true,
+      // ATTENZIONE - NON rialzare questi flag senza rileggere questo commento.
+      // I default di astro-compress sono tarati su HTML statico e corrompono il
+      // markup SSR delle isole React, facendo fallire l'idratazione
+      // (#418 -> #423 -> #425: React scarta l'albero del server e ri-renderizza
+      // tutto lato client; per l'utente i click non fanno nulla finche' non ha
+      // finito). Quattro default incompatibili, tutti verificati sul sito:
+      //
+      //  1. removeComments   -> cancella i `<!-- -->` che React SSR inserisce fra
+      //                         due nodi di testo adiacenti. Senza quei marcatori
+      //                         React trova un nodo unico dove ne attende due.
+      //  2. collapseWhitespace -> elimina i nodi di testo di soli spazi resi da
+      //                         React (es. `{" "}`). conservativeCollapse li
+      //                         riduce a un singolo spazio senza mai rimuoverli,
+      //                         quindi comprime ancora ma resta fedele al render.
+      //  3. minifyCSS        -> riscrive il contenuto dei `<style>` inline resi
+      //                         dalle isole (FAQSection, TrustMarquee,
+      //                         GoldKeywordsMarquee): il testo non combacia piu'.
+      //  4. sortClassName    -> riordina le classi dentro `class`, che React
+      //                         confronta stringa per stringa.
+      //
+      // Restano attivi: minifyJS, removeAttributeQuotes, sortAttributes,
+      // removeRedundantAttributes... (non toccano il DOM che React confronta).
+      HTML: {
+        "html-minifier-terser": {
+          removeComments: false,
+          collapseWhitespace: true,
+          conservativeCollapse: true,
+          minifyCSS: false,
+          sortClassName: false,
+          // I <style> inline resi dalle isole vanno lasciati byte per byte come
+          // li scrive React: anche il solo rientro iniziale, se compresso,
+          // cambia il nodo di testo e rompe l'idratazione. ignoreCustomFragments
+          // li mette da parte durante la minificazione e li ripristina identici.
+          ignoreCustomFragments: [/<style[\s\S]*?<\/style>/gi],
+        },
+      },
       CSS: true,
       JavaScript: true,
       SVG: true,

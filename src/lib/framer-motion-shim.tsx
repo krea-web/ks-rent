@@ -72,7 +72,13 @@ const componentCache = new Map<string, any>();
 export const motion: any = new Proxy(
   {},
   {
-    get(_target, tag: string) {
+    get(target, tag: string | symbol) {
+      // Chiavi Symbol (Symbol.toPrimitive, Symbol.toStringTag, $$typeof...) non
+      // sono tag HTML: vanno inoltrate al target, mai interpolate in stringa.
+      // Senza questo guard `motion.${tag}` lancia "Cannot convert a Symbol value
+      // to a string" non appena un tool ispeziona il proxy (React Refresh in dev,
+      // Object.prototype.toString / serializzatori di errori in produzione).
+      if (typeof tag !== "string") return Reflect.get(target, tag);
       let cached = componentCache.get(tag);
       if (!cached) {
         cached = forwardRef<any, any>(function MotionShim(props, ref) {
