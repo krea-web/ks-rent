@@ -1,4 +1,17 @@
 ---
+// Font serviti dal sito, non da Google (regola Kreare: niente Google Fonts,
+// l'IP del visitatore non va a Google prima del consenso). Stessi pesi del
+// vecchio link a fonts.googleapis.com.
+import "@fontsource/montserrat/300.css";
+import "@fontsource/montserrat/400.css";
+import "@fontsource/montserrat/500.css";
+import "@fontsource/montserrat/600.css";
+import "@fontsource/montserrat/700.css";
+import "@fontsource/montserrat/800.css";
+import "@fontsource/montserrat/900.css";
+import "@fontsource/playfair-display/700.css";
+import "@fontsource/playfair-display/800.css";
+import "@fontsource/playfair-display/900.css";
 import "@/index.css";
 import { localBusinessJsonLd, faqPageJsonLd, buildBreadcrumbJsonLd } from "@/lib/jsonLd";
 import { getAlternateLinks, getLocaleFromPath, LOCALE_NAMES } from "@/lib/i18n";
@@ -197,37 +210,13 @@ if (SENTRY_DSN) {
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="msapplication-config" content="/browserconfig.xml" />
 
-    <!-- Preconnect: solo le origini critiche per il primo render
-         (Supabase asset + Google Fonts). Maps e dns-prefetch perche
-         caricato on-demand (CompanyMap click-to-load). Riduce concorrenza
-         preconnect a 4 max. -->
+    <!-- Preconnect: solo l'origine critica per il primo render (asset
+         Supabase). I font sono serviti dal sito (@fontsource, frontmatter).
+         Maps non serve: CompanyMap si carica al click, dopo una scelta. -->
     <link rel="preconnect" href="https://zgytnkimjpoosvshfopz.supabase.co" crossorigin />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="dns-prefetch" href="https://maps.googleapis.com" />
-    <link rel="dns-prefetch" href="https://maps.gstatic.com" />
 
     <!-- Logo preload -->
     <link rel="preload" as="image" href={LOGO} fetchpriority="high" />
-
-    <!-- Fonts (print-swap technique) -->
-    <link
-      rel="preload"
-      as="style"
-      href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&family=Playfair+Display:wght@700;800;900&display=swap"
-    />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&family=Playfair+Display:wght@700;800;900&display=swap"
-      media="print"
-      onload="this.media='all'"
-    />
-    <noscript>
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&family=Playfair+Display:wght@700;800;900&display=swap"
-      />
-    </noscript>
 
     <!-- Anti-flash dark mode -->
     <script is:inline>
@@ -285,13 +274,39 @@ if (SENTRY_DSN) {
       })();
     </script>
 
-    <!-- GA4 + Google Ads (rispettano il Consent Mode impostato sopra) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-1JL353W8QW"></script>
+    <!-- GA4 + Google Ads in Consent Mode "base" (Dario, 11/12/2026): gtag.js NON si
+         carica finche' l'utente non accetta nel banner (ksr-cookie-consent-v1 +
+         evento ksr-consent). Prima della scelta nessuna richiesta a Google, nemmeno
+         i ping senza cookie del modo "avanzato". GA solo con analytics, Ads solo
+         con marketing. Per tornare all'avanzato: caricare gtag.js subito, come prima. -->
     <script is:inline>
-      gtag("js", new Date());
-      gtag("config", "G-1JL353W8QW");
-      gtag("config", "AW-18006357660");
-      gtag("config", "AW-18233044880");
+      (function () {
+        var loaded = false, ga = false, ads = false;
+        function enable(analytics, marketing) {
+          if (!analytics && !marketing) return;
+          if (!loaded) {
+            loaded = true;
+            var s = document.createElement("script");
+            s.async = true;
+            s.src = "https://www.googletagmanager.com/gtag/js?id=G-1JL353W8QW";
+            document.head.appendChild(s);
+            gtag("js", new Date());
+          }
+          if (analytics && !ga) { ga = true; gtag("config", "G-1JL353W8QW"); }
+          if (marketing && !ads) {
+            ads = true;
+            gtag("config", "AW-18006357660");
+            gtag("config", "AW-18233044880");
+          }
+        }
+        try {
+          var raw = localStorage.getItem("ksr-cookie-consent-v1");
+          if (raw) { var p = JSON.parse(raw); enable(!!p.analytics, !!p.marketing); }
+        } catch (e) {}
+        window.addEventListener("ksr-consent", function (ev) {
+          if (ev.detail) enable(!!ev.detail.analytics, !!ev.detail.marketing);
+        });
+      })();
     </script>
 
     <!-- Sentry (round 10 Kreare): loader ufficiale, si attiva solo con la env.
@@ -325,30 +340,31 @@ if (SENTRY_DSN) {
     )}
 
     <!-- PostHog EU (round 10 Kreare): STESSO consenso del banner (ksr-cookie-consent-v1
-         + evento ksr-consent). Opt-out e memoria finche' analytics non e' granted;
-         niente session recording. Attivo solo con le env presenti. -->
+         + evento ksr-consent). Lo script si carica SOLO dopo il consenso analytics
+         (prima partiva subito in opt-out e memoria, ma chiamava comunque i server
+         di PostHog); niente session recording. Attivo solo con le env presenti. -->
     {import.meta.env.PUBLIC_POSTHOG_KEY && import.meta.env.PUBLIC_POSTHOG_HOST && (
       <script is:inline define:vars={{ PH_KEY: import.meta.env.PUBLIC_POSTHOG_KEY, PH_HOST: import.meta.env.PUBLIC_POSTHOG_HOST }}>
+        (function () {
+        var loaded = false;
+        function loadPosthog() {
+          if (loaded) { try { posthog.opt_in_capturing(); } catch (e) {} return; }
+          loaded = true;
         !function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="init capture register register_once register_for_session unregister unregister_for_session getFeatureFlag getFeatureFlagPayload isFeatureEnabled reloadFeatureFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSessionId getSurveys getActiveMatchingSurveys renderSurvey canRenderSurvey identify setPersonProperties group resetGroups setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset get_distinct_id getGroups get_session_id get_session_replay_url alias set_config startSessionRecording stopSessionRecording sessionRecordingStarted captureException loadToolbar get_property getSessionProperty createPersonProfile opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing clear_opt_in_out_capturing debug".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
+          posthog.init(PH_KEY, {
+            api_host: PH_HOST,
+            person_profiles: "identified_only",
+            disable_session_recording: true,
+          });
+        }
         var ksrOk = false;
         try { var raw = localStorage.getItem("ksr-cookie-consent-v1"); if (raw) ksrOk = !!JSON.parse(raw).analytics; } catch (e) {}
-        posthog.init(PH_KEY, {
-          api_host: PH_HOST,
-          person_profiles: "identified_only",
-          disable_session_recording: true,
-          opt_out_capturing_by_default: !ksrOk,
-          persistence: ksrOk ? "localStorage+cookie" : "memory",
-        });
+        if (ksrOk) loadPosthog();
         window.addEventListener("ksr-consent", function (ev) {
-          try {
-            if (ev.detail && ev.detail.analytics) {
-              posthog.set_config({ persistence: "localStorage+cookie" });
-              posthog.opt_in_capturing();
-            } else {
-              posthog.opt_out_capturing();
-            }
-          } catch (e) {}
+          if (ev.detail && ev.detail.analytics) loadPosthog();
+          else if (loaded) { try { posthog.opt_out_capturing(); } catch (e) {} }
         });
+        })();
       </script>
     )}
   </head>

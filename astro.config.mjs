@@ -5,11 +5,22 @@ import tailwind from "@astrojs/tailwind";
 import sitemap from "@astrojs/sitemap";
 import compress from "astro-compress";
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const SITE_URL = "https://www.ksrentsardinia.com";
+
+// Pagine che Vercel rimanda altrove (redirect esatti in vercel.json): fuori
+// dalla sitemap, sennò Google trova un 308 dove si aspetta un 200. Caso vero:
+// /noleggio-auto-santa-teresa-gallura, ancora in seo_locations su Supabase.
+const REDIRECTED_PATHS = new Set(
+  (JSON.parse(readFileSync(path.join(__dirname, "vercel.json"), "utf8")).redirects ?? [])
+    .map((r) => r.source)
+    .filter((s) => !/[:*(]/.test(s))
+    .map((s) => s.replace(/\/$/, "")),
+);
 
 export default defineConfig({
   site: SITE_URL,
@@ -45,7 +56,8 @@ export default defineConfig({
         !page.includes("/admin") &&
         !page.includes("/login") &&
         !/\/(en|de|fr)\/404\/?$/.test(page) &&
-        !/\/404\/?$/.test(page),
+        !/\/404\/?$/.test(page) &&
+        !REDIRECTED_PATHS.has(new URL(page).pathname.replace(/\/$/, "")),
       serialize: (item) => {
         const url = item.url.replace(/\/$/, "") || `${SITE_URL}/`;
         let priority = 0.7;
